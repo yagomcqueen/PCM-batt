@@ -1,0 +1,779 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SBO Battery Room — HVAC Degradation & PCM Buffer Analysis</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Lora:ital,wght@0,400;0,600;1,400&family=DM+Mono:wght@400;500&family=DM+Sans:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+:root {
+  --paper: #fafaf8;
+  --white: #ffffff;
+  --ink: #1a1a18;
+  --ink2: #444440;
+  --ink3: #888882;
+  --rule: #e2e2dc;
+  --rule2: #d0d0c8;
+  --accent: #1a4a8a;
+  --accent-light: #e8eef8;
+  --green: #1a6640;
+  --green-bg: #eaf4ee;
+  --amber: #7a4f00;
+  --amber-bg: #fdf4e3;
+  --red: #8a1a1a;
+  --red-bg: #faeaea;
+  --mono: 'DM Mono', monospace;
+  --serif: 'Lora', Georgia, serif;
+  --sans: 'DM Sans', system-ui, sans-serif;
+}
+
+html { font-size: 14px; }
+body {
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--sans);
+  font-weight: 300;
+  line-height: 1.65;
+}
+
+/* ── masthead ── */
+.masthead {
+  background: var(--white);
+  border-bottom: 2px solid var(--ink);
+  padding: 2rem 2.5rem 1.5rem;
+}
+.masthead-inner {
+  max-width: 1100px;
+  margin: 0 auto;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 1rem;
+  align-items: end;
+}
+.doc-label {
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink3);
+  margin-bottom: 0.5rem;
+}
+.masthead h1 {
+  font-family: var(--serif);
+  font-size: 26px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: var(--ink);
+  margin-bottom: 0.4rem;
+}
+.masthead h1 em { font-style: italic; color: var(--accent); }
+.masthead-sub {
+  font-size: 12px;
+  color: var(--ink3);
+  font-family: var(--mono);
+}
+.masthead-meta {
+  text-align: right;
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--ink3);
+  line-height: 1.9;
+  border-left: 1px solid var(--rule);
+  padding-left: 1.5rem;
+}
+
+/* ── layout ── */
+.page { max-width: 1100px; margin: 0 auto; padding: 2rem 2.5rem; }
+
+/* ── section heading ── */
+.section-head {
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--ink3);
+  border-bottom: 1px solid var(--rule);
+  padding-bottom: 6px;
+  margin: 2rem 0 1rem;
+}
+
+/* ── controls panel ── */
+.ctrl-panel {
+  background: var(--white);
+  border: 1px solid var(--rule2);
+  border-radius: 4px;
+  padding: 1.5rem;
+}
+.ctrl-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 1.25rem;
+  margin-bottom: 1.25rem;
+}
+.ctrl-block > label {
+  display: block;
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--ink3);
+  margin-bottom: 7px;
+}
+.ctrl-row { display: flex; align-items: center; gap: 10px; }
+.ctrl-row input[type=range] {
+  flex: 1;
+  -webkit-appearance: none;
+  height: 2px;
+  background: var(--rule2);
+  border-radius: 1px;
+  outline: none;
+  border: none;
+  cursor: pointer;
+}
+.ctrl-row input[type=range]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  width: 14px; height: 14px;
+  border-radius: 50%;
+  background: var(--accent);
+  cursor: pointer;
+  border: 2px solid var(--white);
+  box-shadow: 0 0 0 1px var(--accent);
+}
+.val {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--accent);
+  min-width: 52px;
+  text-align: right;
+  font-weight: 500;
+}
+.ctrl-block select {
+  width: 100%;
+  background: var(--white);
+  color: var(--ink);
+  border: 1px solid var(--rule2);
+  border-radius: 3px;
+  padding: 6px 8px;
+  font-family: var(--mono);
+  font-size: 11px;
+  outline: none;
+  cursor: pointer;
+  color: var(--ink2);
+}
+.run-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  background: var(--accent);
+  color: #fff;
+  font-family: var(--mono);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  border: none;
+  border-radius: 3px;
+  padding: 9px 20px;
+  cursor: pointer;
+  transition: background .15s;
+}
+.run-btn:hover { background: #143d73; }
+.run-btn:disabled { background: var(--ink3); cursor: not-allowed; }
+.spinner {
+  width: 11px; height: 11px;
+  border: 2px solid rgba(255,255,255,.3);
+  border-top-color: #fff;
+  border-radius: 50%;
+  animation: spin .6s linear infinite;
+  display: none;
+}
+.run-btn.loading .spinner { display: block; }
+.run-btn.loading .btn-lbl { display: none; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+.progress-wrap { margin-top: 1rem; display: none; }
+.progress-track { height: 2px; background: var(--rule); border-radius: 1px; overflow: hidden; }
+.progress-fill { height: 100%; background: var(--accent); width: 0; transition: width .1s; }
+.progress-lbl { font-family: var(--mono); font-size: 10px; color: var(--ink3); margin-top: 5px; }
+
+/* ── KPIs ── */
+.kpi-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(155px, 1fr));
+  gap: 10px;
+  margin-bottom: 1.5rem;
+}
+.kpi {
+  background: var(--white);
+  border: 1px solid var(--rule2);
+  border-radius: 4px;
+  padding: 1rem 1.1rem;
+}
+.kpi-label {
+  font-family: var(--mono);
+  font-size: 9px;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  color: var(--ink3);
+  margin-bottom: 5px;
+}
+.kpi-value {
+  font-family: var(--serif);
+  font-size: 24px;
+  font-weight: 600;
+  color: var(--ink);
+  line-height: 1;
+  margin-bottom: 3px;
+}
+.kpi-sub { font-size: 10px; color: var(--ink3); font-family: var(--mono); }
+.kpi.good .kpi-value { color: var(--green); }
+.kpi.warn .kpi-value { color: var(--amber); }
+.kpi.bad  .kpi-value { color: var(--red); }
+.kpi.good { border-left: 3px solid var(--green); }
+.kpi.warn { border-left: 3px solid #c98a00; }
+.kpi.bad  { border-left: 3px solid #c22; }
+
+/* ── verdict ── */
+.verdict {
+  border-radius: 3px;
+  padding: 10px 14px;
+  font-size: 12px;
+  margin-bottom: 1.5rem;
+  font-family: var(--sans);
+  line-height: 1.6;
+  display: none;
+}
+.verdict.ok   { background: var(--green-bg); color: var(--green);  border-left: 3px solid var(--green); }
+.verdict.warn { background: var(--amber-bg); color: var(--amber);  border-left: 3px solid #c98a00; }
+.verdict.bad  { background: var(--red-bg);   color: var(--red);    border-left: 3px solid #c22; }
+
+/* ── HVAC filter pills ── */
+.filter-row { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 1.25rem; align-items: center; }
+.filter-lbl { font-family: var(--mono); font-size: 10px; color: var(--ink3); margin-right: 4px; }
+.pill {
+  font-family: var(--mono);
+  font-size: 10px;
+  padding: 4px 10px;
+  border-radius: 20px;
+  cursor: pointer;
+  border: 1px solid var(--rule2);
+  background: var(--white);
+  color: var(--ink3);
+  transition: all .12s;
+  letter-spacing: 0.03em;
+}
+.pill:hover { border-color: var(--accent); color: var(--accent); }
+.pill.active[data-state="all"]  { background: var(--accent-light); color: var(--accent); border-color: var(--accent); }
+.pill.active[data-state="0"]    { background: var(--red-bg);   color: var(--red);   border-color: #c22; }
+.pill.active[data-state="1"]    { background: var(--amber-bg); color: var(--amber); border-color: #c98a00; }
+.pill.active[data-state="2"]    { background: var(--green-bg); color: var(--green); border-color: var(--green); }
+
+/* ── charts ── */
+.chart-full { background: var(--white); border: 1px solid var(--rule2); border-radius: 4px; padding: 1.25rem; margin-bottom: 1rem; }
+.charts-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+@media(max-width:720px){ .charts-2 { grid-template-columns: 1fr; } }
+.chart-hed { font-family: var(--serif); font-size: 13px; font-style: italic; color: var(--ink2); margin-bottom: 4px; }
+.chart-sub { font-family: var(--mono); font-size: 9px; color: var(--ink3); letter-spacing: 0.05em; margin-bottom: 0.75rem; }
+.legend-row { display: flex; flex-wrap: wrap; gap: 12px; margin-bottom: 10px; }
+.leg { display: flex; align-items: center; gap: 5px; font-family: var(--mono); font-size: 10px; color: var(--ink3); }
+.lsq { width: 18px; height: 2px; border-radius: 1px; display: inline-block; }
+
+/* ── footnotes ── */
+.footnotes {
+  border-top: 1px solid var(--rule);
+  padding-top: 1.25rem;
+  margin-top: 2rem;
+  font-family: var(--mono);
+  font-size: 10px;
+  color: var(--ink3);
+  line-height: 1.9;
+}
+.footnotes span { display: block; }
+</style>
+</head>
+<body>
+
+<div class="masthead">
+  <div class="masthead-inner">
+    <div>
+      <h1>Battery Room Thermal Management:<br><em>HVAC Degradation & PCM Buffer</em></h1>
+
+    </div>
+  </div>
+</div>
+
+<div class="page">
+
+  <div class="section-head">Simulation parameters</div>
+  <div class="ctrl-panel">
+    <div class="ctrl-grid">
+      <div class="ctrl-block">
+        <label>Monte Carlo runs (N)</label>
+        <div class="ctrl-row">
+          <input type="range" id="slN" min="200" max="5000" value="2000" step="200">
+          <span class="val" id="outN">2000</span>
+        </div>
+      </div>
+      <div class="ctrl-block">
+        <label>PCM mass — mean (kg)</label>
+        <div class="ctrl-row">
+          <input type="range" id="slM" min="500" max="4500" value="2000" step="500">
+          <span class="val" id="outM">2000</span>
+        </div>
+      </div>
+      <div class="ctrl-block">
+        <label>Battery dissipation — mean (kW)</label>
+        <div class="ctrl-row">
+          <input type="range" id="slQ" min="0.5" max="4.0" value="1.6" step="0.1">
+          <span class="val" id="outQ">1.6</span>
+        </div>
+      </div>
+      <div class="ctrl-block">
+        <label>SBO duration — median (h)</label>
+        <div class="ctrl-row">
+          <input type="range" id="slH" min="2" max="10" value="6" step="1">
+          <span class="val" id="outH">6</span>
+        </div>
+      </div>
+      <div class="ctrl-block">
+        <label>HVAC capacity — mean (kW)</label>
+        <div class="ctrl-row">
+          <input type="range" id="slHV" min="2" max="12" value="5" step="0.5">
+          <span class="val" id="outHV">5.0</span>
+        </div>
+      </div>
+      <div class="ctrl-block">
+        <label>HVAC state distribution</label>
+        <select id="selProb">
+          <option value="0.30,0.50,0.20" selected>30% failed / 50% degraded / 20% nominal</option>
+          <option value="0.10,0.40,0.50">10% failed / 40% degraded / 50% nominal</option>
+          <option value="0.50,0.40,0.10">50% failed / 40% degraded / 10% nominal</option>
+          <option value="1.00,0.00,0.00">100% failed — worst case SBO</option>
+          <option value="0.00,0.00,1.00">100% nominal — HVAC fully operational</option>
+        </select>
+      </div>
+    </div>
+    <button class="run-btn" id="runBtn" onclick="runMC()">
+      <div class="spinner"></div>
+      <span class="btn-lbl">Run simulation</span>
+    </button>
+    <div class="progress-wrap" id="progWrap">
+      <div class="progress-track"><div class="progress-fill" id="progFill"></div></div>
+      <div class="progress-lbl" id="progLbl">0 / 0</div>
+    </div>
+  </div>
+
+  <div class="section-head">Key results</div>
+  <div class="kpi-grid">
+    <div class="kpi" id="kpi1"><div class="kpi-label">Peak temp — no PCM</div><div class="kpi-value" id="kT1">—</div><div class="kpi-sub">median, all HVAC states</div></div>
+    <div class="kpi" id="kpi2"><div class="kpi-label">Peak temp — with RT28HC</div><div class="kpi-value" id="kT2">—</div><div class="kpi-sub">median, all HVAC states</div></div>
+    <div class="kpi" id="kpi3"><div class="kpi-label">Arrhenius damage — no PCM</div><div class="kpi-value" id="kD1">—</div><div class="kpi-sub">median h_eq per SBO event</div></div>
+    <div class="kpi" id="kpi4"><div class="kpi-label">Arrhenius damage — with PCM</div><div class="kpi-value" id="kD2">—</div><div class="kpi-sub">median h_eq per SBO event</div></div>
+    <div class="kpi" id="kpi5"><div class="kpi-label">Damage reduction</div><div class="kpi-value" id="kRed">—</div><div class="kpi-sub">PCM vs no-PCM, median</div></div>
+    <div class="kpi" id="kpi6"><div class="kpi-label">Runs below T_fus</div><div class="kpi-value" id="kNoF">—</div><div class="kpi-sub">room never reaches 28°C</div></div>
+  </div>
+
+  <div class="verdict" id="verdictBox"></div>
+
+  <div class="section-head">Filter by HVAC state</div>
+  <div class="filter-row">
+    <span class="filter-lbl">Showing:</span>
+    <div class="pill active" data-state="all"  onclick="filterState('all')">All states</div>
+    <div class="pill"        data-state="0"    onclick="filterState('0')">HVAC failed — 0% capacity</div>
+    <div class="pill"        data-state="1"    onclick="filterState('1')">HVAC degraded — 30–80%</div>
+    <div class="pill"        data-state="2"    onclick="filterState('2')">HVAC nominal — 100%</div>
+  </div>
+
+  <div class="section-head">Figure 1 — CDF of maximum room temperature during SBO</div>
+  <div class="chart-full">
+    <div class="chart-hed">Cumulative distribution of T<sub>max</sub></div>
+    <div class="chart-sub">Room temperature ceiling driven by thermal equilibrium T_eq = T_ext + Q_bat / UA; PCM shifts distribution left by absorbing latent heat at 28°C</div>
+    <div class="legend-row">
+      <div class="leg"><div class="lsq" style="background:#6b7280"></div>No PCM</div>
+      <div class="leg"><div class="lsq" style="background:#1a4a8a;border-top:2px dashed #1a4a8a;height:0;width:18px"></div>With RT28HC</div>
+      <div class="leg"><div class="lsq" style="background:none;border-top:1.5px dashed #b91c1c;height:0;width:18px"></div>IEEE 485 design limit (27°C)</div>
+      <div class="leg"><div class="lsq" style="background:none;border-top:1.5px dashed #c98a00;height:0;width:18px"></div>Arrhenius ×2 threshold (35°C)</div>
+    </div>
+    <div style="position:relative;height:300px">
+      <canvas id="cTemp" role="img" aria-label="CDF of peak room temperature during SBO with and without PCM"></canvas>
+    </div>
+  </div>
+
+  <div class="section-head">Figure 2 — CDF of cumulative Arrhenius damage per SBO event</div>
+  <div class="chart-full">
+    <div class="chart-hed">Cumulative equivalent aging hours above 25°C baseline</div>
+    <div class="chart-sub">Metric: ∫(exp[Ea/k·(1/298.15 − 1/(T+273.15))] − 1) dt &nbsp;[h_eq] &nbsp;·&nbsp; Ea = 0.6 eV, IEEE 1188-2005</div>
+    <div class="legend-row">
+      <div class="leg"><div class="lsq" style="background:#6b7280"></div>No PCM</div>
+      <div class="leg"><div class="lsq" style="background:#1a4a8a;border-top:2px dashed #1a4a8a;height:0;width:18px"></div>With RT28HC</div>
+    </div>
+    <div style="position:relative;height:300px">
+      <canvas id="cDmg" role="img" aria-label="CDF of Arrhenius damage per SBO event with and without PCM"></canvas>
+    </div>
+  </div>
+
+  <div class="section-head">Figures 3 & 4</div>
+  <div class="charts-2">
+    <div class="chart-full" style="margin-bottom:0">
+      <div class="chart-hed">PCM benefit vs thermal severity</div>
+      <div class="chart-sub">Scatter coloured by HVAC state — PCM benefit is near-zero when HVAC is nominal</div>
+      <div style="position:relative;height:280px">
+        <canvas id="cScatter" role="img" aria-label="Scatter plot of PCM damage reduction vs no-PCM peak temperature coloured by HVAC state"></canvas>
+      </div>
+    </div>
+    <div class="chart-full" style="margin-bottom:0">
+      <div class="chart-hed">Time to reach T<sub>fus</sub> PCM</div>
+      <div class="chart-sub">Distribution of delay before room temperature crosses 28°C</div>
+      <div style="position:relative;height:280px">
+        <canvas id="cDelay" role="img" aria-label="Histogram of time delay before room temperature reaches PCM fusion temperature"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <div class="footnotes">
+    <span><strong>Thermal model:</strong> dT/dt = [Q_bat + UA·(T_ext − T) − Q_hvac,eff] / C_room &nbsp;·&nbsp; Proportional thermostat: Q_hvac,eff = min(Q_hvac,max · factor, Q_net,gross) when T &gt; T_setpoint (25°C); 0 otherwise</span>
+    <span><strong>HVAC sizing:</strong> sampled independently of Q_bat — N(5 kW, 0.8 kW) — eliminating spurious correlation present in naive designs</span>
+    <span><strong>State probabilities:</strong> configurable above &nbsp;·&nbsp; degraded factor ~ U(0.30, 0.80) &nbsp;·&nbsp; failed factor = 0</span>
+    <span><strong>PCM:</strong> RT28HC, Rubitherm (2023) &nbsp;·&nbsp; T_fus = 28°C &nbsp;·&nbsp; L = 245 kJ/kg &nbsp;·&nbsp; active only when T ≥ T_fus and latent budget not exhausted</span>
+    <span><strong>Key fix vs prior model:</strong> thermostat prevents room from cooling below setpoint; HVAC capacity independent of load; N ≥ 2000 for stable tail quantiles</span>
+  </div>
+
+</div><!-- /page -->
+
+<script>
+// ── Seeded RNG (mulberry32) ───────────────────────────────────────────────────
+function makeRNG(seed){
+  return function(){
+    seed|=0; seed=seed+0x6D2B79F5|0;
+    let t=Math.imul(seed^seed>>>15,1|seed);
+    t=t+Math.imul(t^t>>>7,61|t)^t;
+    return((t^t>>>14)>>>0)/4294967296;
+  };
+}
+let rng=makeRNG(42);
+function rn(){ return rng(); }
+function rnorm(mu,s){ let u=0,v=0; while(!u)u=rn(); while(!v)v=rn(); return mu+s*Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v); }
+function rc(mu,s,lo,hi){ return Math.max(lo,Math.min(hi,rnorm(mu,s))); }
+
+// ── Physics ───────────────────────────────────────────────────────────────────
+const EA_K = 0.6*1.602e-19/1.381e-23;
+const DT   = 60; // s
+
+function arrRate(T){ return Math.exp(EA_K*(1/298.15 - 1/(T+273.15))); }
+
+function sampleOne(cfg){
+  const L=rc(7,1,5,9), W=rc(5,0.6,4,6), H=rc(3,0.1,2.8,3.2);
+  const V=L*W*H, A=2*(L*W+L*H+W*H);
+  const U  = rc(0.50,0.08,0.25,0.9);
+  const Q  = rc(cfg.qMu,0.35,0.5,4.0);
+  const Tx = rc(43,3,28,52);
+  const T0 = rc(25,1.5,20,29);
+  const Hs = Math.max(2,Math.min(12,Math.exp(rnorm(Math.log(cfg.hMu),0.3))));
+  const Tf = rc(28.0,0.5,26,30);
+  const Lp = rc(245,6,220,270);
+  const Cp = rc(2.0,0.1,1.6,2.4);
+  const M  = rc(cfg.mMu,300,500,4500);
+  // HVAC capacity — independent of Q (no spurious correlation)
+  const Qhv= rc(cfg.hvMu,0.8,2.0,12.0);
+
+  const r=rn();
+  let hvacState, hvacFactor;
+  if(r < cfg.pFail){ hvacState=0; hvacFactor=0; }
+  else if(r < cfg.pFail+cfg.pDeg){ hvacState=1; hvacFactor=Math.max(0.3,Math.min(0.8,rn()*0.5+0.3)); }
+  else { hvacState=2; hvacFactor=1.0; }
+
+  return {V,A,U,Q,Tx,T0,Hs,Tf,Lp,Cp,M,Qhv,hvacState,hvacFactor};
+}
+
+function runOne(q){
+  const steps = Math.round(q.Hs*3600/DT);
+  const Ca  = q.V*1.2*1.0*1000;
+  const Cs  = q.M*q.Cp*1000;
+  const El  = q.M*q.Lp*1000;
+  const UA  = q.U*q.A;
+  const Qhvac_max = q.Qhv*q.hvacFactor*1000; // W
+
+  let Tno=q.T0, Tsi=q.T0, st=0;
+  let dno=0, dsi=0, tmno=q.T0, tmsi=q.T0;
+  let delayH=q.Hs, reached=false;
+
+  for(let i=1;i<=steps;i++){
+    // ── No PCM ──
+    // Proportional thermostat: HVAC removes as much as needed up to its capacity
+    const Q_gross_no = q.Q*1000 + UA*(q.Tx-Tno);        // W — heat input (signed)
+    let Q_cool_no = 0;
+    if(Tno > q.T0 && Qhvac_max > 0){
+      // Remove exactly what's needed to maintain setpoint, capped at capacity
+      Q_cool_no = Math.min(Qhvac_max, Math.max(0, Q_gross_no));
+    }
+    const Qnet_no = Q_gross_no - Q_cool_no;
+    Tno += Qnet_no*DT/Ca;
+    if(Tno<q.T0) Tno=q.T0; // thermostat floor — room never goes below setpoint
+    if(tmno<Tno) tmno=Tno;
+    dno += Math.max(0, arrRate(Tno)-1)*DT/3600;
+
+    // ── With PCM ──
+    const Q_gross_si = q.Q*1000 + UA*(q.Tx-Tsi);
+    let Q_cool_si = 0;
+    if(Tsi > q.T0 && Qhvac_max > 0){
+      Q_cool_si = Math.min(Qhvac_max, Math.max(0, Q_gross_si));
+    }
+    const Qnet_si_pre = Q_gross_si - Q_cool_si;
+
+    let Ql=0;
+    if(Tsi>=q.Tf && st<El && Qnet_si_pre>0){
+      Ql=Math.min(Qnet_si_pre*0.92,(El-st)/DT);
+      st+=Ql*DT;
+    }
+    const Ct = Ca+(Tsi<q.Tf ? Cs : 0);
+    Tsi += (Qnet_si_pre-Ql)*DT/Ct;
+    if(Tsi<q.T0) Tsi=q.T0;
+    if(tmsi<Tsi) tmsi=Tsi;
+    dsi += Math.max(0, arrRate(Tsi)-1)*DT/3600;
+
+    if(!reached && Tsi>=q.Tf){ delayH=i*DT/3600; reached=true; }
+  }
+  return {
+    T_max_no:tmno, T_max_si:tmsi,
+    dmg_no:dno, dmg_si:dsi, dmg_saved:dno-dsi,
+    delay_h:delayH, fus_reached:reached,
+    hvac_state:q.hvacState, H_sbo:q.Hs, T_ext:q.Tx
+  };
+}
+
+// ── Stats helpers ─────────────────────────────────────────────────────────────
+function sorted(a){ return [...a].sort((x,y)=>x-y); }
+function quantile(s,p){ const i=(s.length-1)*p,lo=Math.floor(i); return s[lo]+(s[Math.ceil(i)]-s[lo])*(i-lo); }
+function cdfXY(arr){ const s=sorted(arr); return s.map((x,i)=>({x,y:(i+1)/s.length*100})); }
+function histogram(arr,bins){
+  const s=sorted(arr),mn=s[0],mx=s[s.length-1],w=(mx-mn)/bins;
+  if(w<=0) return {labels:[mn],data:[1]};
+  const c=Array(bins).fill(0);
+  arr.forEach(v=>{ const b=Math.min(Math.floor((v-mn)/w),bins-1); c[b]++; });
+  const tot=arr.length*w;
+  return {
+    labels:c.map((_,i)=>+((mn+(i+0.5)*w).toFixed(2))),
+    data:c.map(v=>v/tot)
+  };
+}
+
+// ── Chart helpers ─────────────────────────────────────────────────────────────
+let charts={};
+function killCharts(){ Object.values(charts).forEach(c=>c&&c.destroy()); charts={}; }
+
+const C={
+  gray:'#6b7280', blue:'#1a4a8a', red:'#b91c1c',
+  amber:'#c98a00', green:'#1a6640',
+  s0:'#b91c1c', s1:'#c98a00', s2:'#1a6640'
+};
+
+function axOpts(title){
+  return {
+    title:{display:true,text:title,color:'#888882',font:{size:10,family:'DM Mono'}},
+    ticks:{color:'#888882',font:{size:9,family:'DM Mono'}},
+    grid:{color:'#e8e8e2'}
+  };
+}
+
+const BASE={
+  responsive:true, maintainAspectRatio:false,
+  animation:{duration:250},
+  plugins:{legend:{display:false}},
+};
+
+// ── State ─────────────────────────────────────────────────────────────────────
+let allRows=[], fRows=[], activeState='all';
+
+function filterState(s){
+  activeState=s;
+  document.querySelectorAll('.pill').forEach(p=>p.classList.toggle('active',p.dataset.state===s));
+  fRows = s==='all' ? allRows : allRows.filter(r=>r.hvac_state===parseInt(s));
+  renderCharts();
+}
+
+// ── Render ────────────────────────────────────────────────────────────────────
+function renderCharts(){
+  if(!fRows.length) return;
+  killCharts();
+
+  const Tno=fRows.map(r=>r.T_max_no), Tsi=fRows.map(r=>r.T_max_si);
+  const Dno=fRows.map(r=>r.dmg_no),   Dsi=fRows.map(r=>r.dmg_si);
+
+  // Fig 1 — T_max CDF
+  charts.t = new Chart(document.getElementById('cTemp'),{
+    type:'line',
+    data:{datasets:[
+      {label:'No PCM',     data:cdfXY(Tno), borderColor:C.gray, borderWidth:2, pointRadius:0, tension:0.2},
+      {label:'With RT28HC',data:cdfXY(Tsi), borderColor:C.blue, borderWidth:2, borderDash:[5,3], pointRadius:0, tension:0.2},
+      {label:'IEEE 485 27°C', data:[{x:27,y:0},{x:27,y:100}], borderColor:C.red,   borderWidth:1, borderDash:[4,3], pointRadius:0},
+      {label:'35°C limit',    data:[{x:35,y:0},{x:35,y:100}], borderColor:C.amber, borderWidth:1, borderDash:[3,3], pointRadius:0},
+    ]},
+    options:{...BASE, parsing:false,
+      scales:{
+        x:{...axOpts('Peak room temperature (°C)'), type:'linear'},
+        y:{...axOpts('Cumulative probability (%)'), min:0, max:100,
+           ticks:{...axOpts('').ticks, callback:v=>v+'%'}}
+      }
+    }
+  });
+
+  // Fig 2 — Arrhenius CDF
+  charts.d = new Chart(document.getElementById('cDmg'),{
+    type:'line',
+    data:{datasets:[
+      {label:'No PCM',     data:cdfXY(Dno), borderColor:C.gray, borderWidth:2, pointRadius:0, tension:0.2},
+      {label:'With RT28HC',data:cdfXY(Dsi), borderColor:C.blue, borderWidth:2, borderDash:[5,3], pointRadius:0, tension:0.2},
+    ]},
+    options:{...BASE, parsing:false,
+      scales:{
+        x:{...axOpts('Equivalent aging hours above 25°C baseline (h_eq)'), type:'linear'},
+        y:{...axOpts('Cumulative probability (%)'), min:0, max:100,
+           ticks:{...axOpts('').ticks, callback:v=>v+'%'}}
+      }
+    }
+  });
+
+  // Fig 3 — Scatter by HVAC state
+  const stateSets=[
+    {state:0,label:'HVAC failed',  color:C.s0},
+    {state:1,label:'HVAC degraded',color:C.s1},
+    {state:2,label:'HVAC nominal', color:C.s2},
+  ].map(({state,label,color})=>({
+    label, type:'scatter',
+    data:fRows.filter(r=>r.hvac_state===state).map(r=>({x:r.T_max_no,y:r.dmg_saved})),
+    backgroundColor:color+'40', borderColor:color, borderWidth:0.8,
+    pointRadius:3, pointHoverRadius:5
+  }));
+  stateSets.push({label:'Zero line',type:'line',
+    data:[{x:10,y:0},{x:90,y:0}],
+    borderColor:'#c8c8c0',borderWidth:1,borderDash:[3,3],pointRadius:0
+  });
+  charts.sc = new Chart(document.getElementById('cScatter'),{
+    type:'scatter', data:{datasets:stateSets},
+    options:{...BASE, parsing:false,
+      plugins:{legend:{display:true,position:'top',
+        labels:{color:'#888882',font:{size:9,family:'DM Mono'},boxWidth:10,padding:8}}},
+      scales:{
+        x:{...axOpts('No-PCM peak temp (°C)'), type:'linear'},
+        y:{...axOpts('Arrhenius damage reduction (h_eq)'), type:'linear'}
+      }
+    }
+  });
+
+  // Fig 4 — Delay histogram
+  const reached=fRows.filter(r=>r.fus_reached).map(r=>r.delay_h);
+  const notRpct=((fRows.length-reached.length)/fRows.length*100).toFixed(1);
+  if(reached.length>5){
+    const h=histogram(reached,Math.min(40,Math.ceil(Math.sqrt(reached.length))));
+    charts.dh = new Chart(document.getElementById('cDelay'),{
+      type:'bar', data:{
+        labels:h.labels,
+        datasets:[{
+          label:`Runs reaching T_fus (${(100-parseFloat(notRpct)).toFixed(1)}%)`,
+          data:h.data, backgroundColor:'#1a4a8a28', borderColor:C.blue, borderWidth:1
+        }]
+      },
+      options:{...BASE,
+        plugins:{legend:{display:true,position:'top',
+          labels:{color:'#888882',font:{size:9,family:'DM Mono'},boxWidth:10,padding:8}}},
+        scales:{
+          x:{...axOpts('Time to T_fus PCM (h)'), ticks:{...axOpts('').ticks,maxTicksLimit:8}},
+          y:{...axOpts('Probability density')}
+        }
+      }
+    });
+  } else {
+    charts.dh = new Chart(document.getElementById('cDelay'),{
+      type:'bar', data:{labels:['No data'],datasets:[{data:[0],backgroundColor:'#e2e2dc'}]},
+      options:{...BASE}
+    });
+  }
+}
+
+// ── KPIs & verdict ────────────────────────────────────────────────────────────
+function updateKPIs(){
+  const Tn=sorted(allRows.map(r=>r.T_max_no));
+  const Ts=sorted(allRows.map(r=>r.T_max_si));
+  const Dn=sorted(allRows.map(r=>r.dmg_no));
+  const Ds=sorted(allRows.map(r=>r.dmg_si));
+  const mn=quantile(Dn,.5), ms=quantile(Ds,.5);
+  const red=mn>0?(1-ms/mn)*100:0;
+  const noFusPct=(allRows.filter(r=>!r.fus_reached).length/allRows.length*100);
+  const t2med=quantile(Ts,.5);
+
+  document.getElementById('kT1').textContent=quantile(Tn,.5).toFixed(1)+'°C';
+  document.getElementById('kT2').textContent=t2med.toFixed(1)+'°C';
+  document.getElementById('kD1').textContent=mn.toFixed(1)+' h';
+  document.getElementById('kD2').textContent=ms.toFixed(2)+' h';
+  document.getElementById('kRed').textContent=red.toFixed(0)+'%';
+  document.getElementById('kNoF').textContent=noFusPct.toFixed(1)+'%';
+
+  document.getElementById('kpi1').className='kpi bad';
+  document.getElementById('kpi2').className='kpi '+(t2med<=27?'good':t2med<=35?'warn':'bad');
+  document.getElementById('kpi4').className='kpi '+(ms<5?'good':ms<20?'warn':'bad');
+  document.getElementById('kpi5').className='kpi '+(red>70?'good':red>40?'warn':'bad');
+
+  const vb=document.getElementById('verdictBox');
+  vb.style.display='block';
+  if(t2med<=29){
+    vb.className='verdict ok';
+    vb.textContent=`With RT28HC the room stays near the IEEE 485 design limit throughout the SBO (median T_max = ${t2med.toFixed(1)}°C). The PCM latent buffer absorbs the heat deficit before the room exceeds T_fus. Arrhenius damage reduced by ${red.toFixed(0)}% vs the no-PCM baseline.`;
+  } else if(t2med<=37){
+    vb.className='verdict warn';
+    vb.textContent=`The room exceeds T_fus in most runs (median T_max = ${t2med.toFixed(1)}°C), but the PCM delays the onset and reduces cumulative Arrhenius damage by ${red.toFixed(0)}%. Consider increasing PCM mass or selecting a lower-melting material.`;
+  } else {
+    vb.className='verdict bad';
+    vb.textContent=`Median T_max with PCM = ${t2med.toFixed(1)}°C. The PCM provides insufficient thermal buffer for this scenario. Revise material selection or increase mass significantly.`;
+  }
+}
+
+// ── Main runner ───────────────────────────────────────────────────────────────
+function runMC(){
+  rng=makeRNG(42);
+  const N   = parseInt(document.getElementById('slN').value);
+  const mMu = parseFloat(document.getElementById('slM').value);
+  const qMu = parseFloat(document.getElementById('slQ').value);
+  const hMu = parseFloat(document.getElementById('slH').value);
+  const hvMu= parseFloat(document.getElementById('slHV').value);
+  const pr  = document.getElementById('selProb').value.split(',').map(Number);
+  const cfg = {mMu,qMu,hMu,hvMu,pFail:pr[0],pDeg:pr[1]};
+
+  const btn=document.getElementById('runBtn');
+  btn.disabled=true; btn.classList.add('loading');
+  document.getElementById('progWrap').style.display='block';
+  allRows=[]; let i=0;
+
+  function chunk(){
+    const end=Math.min(i+100,N);
+    for(;i<end;i++){ allRows.push(runOne(sampleOne(cfg))); }
+    document.getElementById('progFill').style.width=(i/N*100).toFixed(1)+'%';
+    document.getElementById('progLbl').textContent=i+' / '+N+' simulations';
+    if(i<N){ setTimeout(chunk,0); return; }
+    btn.disabled=false; btn.classList.remove('loading');
+    fRows=[...allRows];
+    activeState='all';
+    document.querySelectorAll('.pill').forEach(p=>p.classList.toggle('active',p.dataset.state==='all'));
+    renderCharts();
+    updateKPIs();
+  }
+  setTimeout(chunk,0);
+}
+
+// ── Slider readouts ───────────────────────────────────────────────────────────
+[['slN','outN',v=>v],['slM','outM',v=>v],
+ ['slQ','outQ',v=>parseFloat(v).toFixed(1)],
+ ['slH','outH',v=>v],
+ ['slHV','outHV',v=>parseFloat(v).toFixed(1)]
+].forEach(([id,out,fmt])=>{
+  document.getElementById(id).addEventListener('input',function(){
+    document.getElementById(out).textContent=fmt(this.value);
+  });
+});
+
+window.addEventListener('load',()=>setTimeout(runMC,100));
+</script>
+</body>
+</html>
